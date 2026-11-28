@@ -70,20 +70,35 @@ def fetch_earthquake_data():
                 with open('earthquake_data.txt', 'w', encoding='utf-8') as f:
                     f.writelines([line + "\n" for line in formatted_data])
 
-                message = ""
-                for line in new_data:
-                    parts = line.strip().split('=')
-                    formatted_message = f"震央地名：{parts[1]}\nマグニチュード：{parts[2]}\n最大震度：{parts[3]}\n地震検知日時：{parts[0]}\n気象庁発表日時：{parts[4]}"
-                    message += formatted_message + "\n------------\n"
+                # 按地震検知日時升序排序（最早 -> 最晚）
+                new_data_sorted = sorted(
+                    new_data,
+                    key=lambda line: datetime.strptime(line.split('=')[0], "%Y/%m/%d %H:%M")
+                )
 
-                payload = {"content": message}
-                response = requests.post(DISCORD_WEBHOOK_URL, json=payload)
+                # 每 5 条信息一组，拆分成多条 Discord 消息
+                batches = [new_data_sorted[i:i + 5] for i in range(0, len(new_data_sorted), 5)]
 
-                if response.status_code == 204:
-                    print("已成功发送 Discord！")
-                else:
-                    print(f"发送 Discord 时发生错误：{response.status_code}")
-                    print("错误信息：", response.text)
+                for batch_index, batch in enumerate(batches, start=1):
+                    message = ""
+                    for line in batch:
+                        parts = line.strip().split('=')
+                        formatted_message = f"震央地名：{parts[1]}\nマグニチュード：{parts[2]}\n最大震度：{parts[3]}\n地震検知日時：{parts[0]}\n気象庁発表日時：{parts[4]}"
+                        message += formatted_message + "\n------------\n"
+
+                    payload = {"content": message}
+                    response = requests.post(DISCORD_WEBHOOK_URL, json=payload)
+
+                    if response.status_code == 204:
+                        print(f"第 {batch_index}/{len(batches)} 批已成功发送 Discord！")
+                    else:
+                        print(f"发送第 {batch_index}/{len(batches)} 批 Discord 时发生错误：{response.status_code}")
+                        print("错误信息：", response.text)
+                        print("停止后续发送。")
+                        break
+
+                    if batch_index < len(batches):
+                        time.sleep(1)
 
             else:
                 print("没有新的数据。")
