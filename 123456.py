@@ -45,12 +45,9 @@ def seconds_until_next_slot():
 
 def wait_for_table(driver, timeout=15):
     WebDriverWait(driver, timeout).until(
-        EC.presence_of_element_located((By.CLASS_NAME, 'quakeindex_table'))
+        lambda d: len(d.find_elements(By.CSS_SELECTOR, '.quakeindex_table tbody tr')) > 1
     )
-    rows = driver.find_elements(By.CSS_SELECTOR, '.quakeindex_table tr')
-    if len(rows) <= 1:
-        raise RuntimeError("表格只有表头，没有数据行")
-    return rows
+    return driver.find_elements(By.CSS_SELECTOR, '.quakeindex_table tr')
 
 
 def convert_to_japan_time(utc_time_str):
