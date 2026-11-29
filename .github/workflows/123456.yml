@@ -1,9 +1,16 @@
 name: update123456
 
 on:
-  workflow_dispatch:  
+  workflow_dispatch:
   schedule:
   - cron: "0,10,20,30 * * * *"
+
+concurrency:
+  group: update-earthquake-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
 
 jobs:
   run_scraper:
@@ -11,9 +18,10 @@ jobs:
 
     steps:
     - name: Checkout repository
-      uses: actions/checkout@v7
+      uses: actions/checkout@v4
       with:
-        fetch-depth: 0  
+        fetch-depth: 0
+        persist-credentials: false
 
     - name: Ensure TXT files are up-to-date
       run: |
@@ -28,9 +36,9 @@ jobs:
         cat latest_earthquake_data.txt || echo "文件不存在或为空"
 
     - name: Set up Python
-      uses: actions/setup-python@v7
+      uses: actions/setup-python@v5
       with:
-        python-version: 3.11
+        python-version: '3.11'
 
     - name: Install dependencies
       run: |
@@ -47,9 +55,25 @@ jobs:
       run: |
         git config user.name "github-actions[bot]"
         git config user.email "github-actions[bot]@users.noreply.github.com"
-        
-        
-        git diff --exit-code || (git add earthquake_data.txt latest_earthquake_data.txt && git commit -m "Update earthquake data files")
 
-        
-        git push "https://${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:${{ github.ref_name }}
+        if git diff --exit-code -- earthquake_data.txt latest_earthquake_data.txt; then
+          echo "No changes to commit."
+          exit 0
+        fi
+
+        git add earthquake_data.txt latest_earthquake_data.txt
+        git commit -m "Update earthquake data files"
+
+        REMOTE_URL="https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+        for i in 1 2 3 4 5; do
+          echo "Push attempt $i ..."
+          if git push "$REMOTE_URL" HEAD:${{ github.ref_name }}; then
+            echo "Push succeeded."
+            exit 0
+          fi
+          echo "Push rejected, pulling --rebase and retrying..."
+          git pull --rebase "$REMOTE_URL" ${{ github.ref_name }}
+          sleep $((i * 5))
+        done
+        echo "Push failed after 5 attempts."
+        exit 1
